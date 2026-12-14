@@ -27,6 +27,19 @@ class CookiesTest {
     }
 
     @Test
+    fun expiresEachNamedCookieForTheHostAndTheDomain() {
+        assertEquals(
+            listOf(
+                "sessionid=; Max-Age=0; Path=/; Secure",
+                "sessionid=; Max-Age=0; Path=/; Secure; Domain=.tiktok.com",
+                "__Host-x=; Max-Age=0; Path=/; Secure",
+            ),
+            Netscape.expiries("sessionid=abc; __Host-x=1", ".tiktok.com"),
+        )
+        assertEquals(emptyList<String>(), Netscape.expiries(null, ".tiktok.com"))
+    }
+
+    @Test
     fun parsesOnlyKnownSiteIds() {
         assertEquals(Site.YOUTUBE, Site.parse("youtube"))
         assertNull(Site.parse("facebook"))

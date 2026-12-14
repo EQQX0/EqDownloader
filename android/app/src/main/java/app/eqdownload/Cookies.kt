@@ -74,6 +74,17 @@ object Netscape {
         }
     }
 
+    /**
+     * `Set-Cookie` strings that delete every cookie named in [header]. CookieManager cannot delete by site, so each name
+     * is expired twice: as a host cookie and as a [domain] cookie. `__Host-` cookies refuse a Domain attribute.
+     */
+    fun expiries(header: String?, domain: String): List<String> =
+        fromHeader(header, domain).flatMap { line ->
+            val name = line.split('\t')[5]
+            val host = "$name=; Max-Age=0; Path=/; Secure"
+            if (name.startsWith("__Host-")) listOf(host) else listOf(host, "$host; Domain=$domain")
+        }
+
     fun file(cookieLines: List<String>): String =
         (listOf("# Netscape HTTP Cookie File", "# Written by EqDownload. Contains sign-in cookies: do not share.", "") + cookieLines)
             .joinToString("\n") + "\n"

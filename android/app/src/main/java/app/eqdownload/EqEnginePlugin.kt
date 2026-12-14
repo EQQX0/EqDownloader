@@ -256,13 +256,17 @@ class EqEnginePlugin : Plugin() {
         call?.resolve(accountStatus())
     }
 
-    /** Deletes the saved cookies for the site and clears the web view's cookie jar. */
+    /** Deletes the saved cookies for the site and expires that site's cookies in the web view. Other sites stay signed in. */
     @PluginMethod
     fun signOut(call: PluginCall) {
         val site = Site.parse(call.getString("site")) ?: return call.reject("Unknown site.", "unknown")
         try {
             CookieStore.remove(site)
-            android.webkit.CookieManager.getInstance().removeAllCookies(null)
+            val manager = android.webkit.CookieManager.getInstance()
+            for ((page, domain) in site.cookieSources) {
+                for (expired in Netscape.expiries(manager.getCookie(page), domain)) manager.setCookie(page, expired)
+            }
+            manager.flush()
             call.resolve(accountStatus())
         } catch (e: Throwable) {
             reject(call, e)
