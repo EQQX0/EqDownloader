@@ -189,6 +189,17 @@ describe('YtDlpEngine behaviour', () => {
     expect(fs.readdirSync(dir)).toEqual([path.basename(item.filePath!)]);
   });
 
+  it('keeps every file when a link yields several videos', async () => {
+    const e = makeEngine();
+    const p = waitFor(e, (i) => i.state === 'done');
+    await e.start('https://example.test/v?files=3', 'best', dir);
+    const item = await p;
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      'Fake video [abc123-2].mp4', 'Fake video [abc123-3].mp4', 'Fake video [abc123].mp4',
+    ]);
+    expect(fs.existsSync(item.filePath!)).toBe(true);
+  });
+
   it('progress values are null rather than NaN when yt-dlp reports NA', async () => {
     const e = makeEngine();
     const seen: DownloadItem[] = [];

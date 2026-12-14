@@ -151,7 +151,7 @@ interface Job {
   kill: () => Promise<void>;
 }
 
-const TEMP_SUFFIX = /\.(part|ytdl|temp|tmp)$/i;
+const TEMP_SUFFIX = /\.(part|ytdl|temp|tmp|aria2)$/i;
 
 async function moveUnique(src: string, destDir: string): Promise<string> {
   const parsed = path.parse(src);
@@ -394,18 +394,21 @@ export class YtDlpEngine implements Engine {
   }
 
   private async complete(job: Job): Promise<void> {
-    const names = (await fs.readdir(job.staging)).filter((n) => !TEMP_SUFFIX.test(n));
+    // A highlight or playlist link produces one file per video: keep them all.
+    const names = (await fs.readdir(job.staging)).filter((n) => n !== OWNER_MARKER && !TEMP_SUFFIX.test(n));
     const stats = await Promise.all(
       names.map(async (n) => ({ n, t: (await fs.stat(path.join(job.staging, n))).mtimeMs })),
     );
-    stats.sort((a, b) => b.t - a.t);
-    const newest = stats[0];
-    if (!newest) {
+    stats.sort((a, b) => a.t - b.t || a.n.localeCompare(b.n));
+    if (!stats.length) {
       await rmStaging(job.staging);
       this.fail(job, { code: 'unknown', message: 'yt-dlp finished but produced no file' });
       return;
     }
-    const finalPath = await moveUnique(path.join(job.staging, newest.n), job.destination);
+    const moved: string[] = [];
+    for (const { n } of stats) moved.push(await moveUnique(path.join(job.staging, n), job.destination));
+    // The item describes the first video; the others sit next to it in the same folder.
+    const finalPath = moved[0]!;
     await rmStaging(job.staging);
     job.finished = true;
     this.update(job, {

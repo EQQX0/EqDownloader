@@ -1,5 +1,5 @@
 // Fake yt-dlp used by tests. Emulates `-J` and `--newline --progress-template` output.
-// Behaviour is selected through URL query params: hang=1, fail=<kind>, title=<text>, steps=<n>, stepms=<n>.
+// Behaviour is selected through URL query params: hang=1, fail=<kind>, title=<text>, steps=<n>, stepms=<n>, files=<n>.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -101,5 +101,9 @@ for (let i = 1; i <= steps; i++) {
 }
 if (writeFiles) {
   fs.renameSync(partPath, path.join(home, name));
+  // A link with several videos (a highlight, a playlist) writes one file each, and aria2 can leave a control file.
+  const files = Number(q.get('files') ?? 1);
+  for (let n = 2; n <= files; n++) fs.writeFileSync(path.join(home, name.replace('abc123', `abc123-${n}`)), 'more');
+  if (files > 1) fs.writeFileSync(path.join(home, 'leftover.aria2'), 'control');
 }
 process.exit(0);
