@@ -23,6 +23,7 @@ private class FakeBackend(private val root: File) : DownloadBackend {
     /** What execute does once started. */
     var onExecute: (FakeBackend, (Float, Long, String) -> Unit) -> Unit = { _, _ -> }
     var savedName = "clip.mp4"
+    val saved = CopyOnWriteArrayList<String>()
 
     @Volatile
     var processRegistered = false
@@ -55,7 +56,10 @@ private class FakeBackend(private val root: File) : DownloadBackend {
         return true
     }
 
-    override fun save(file: File): String = savedName
+    override fun save(file: File): String {
+        saved += file.name
+        return savedName
+    }
 }
 
 class DownloadCoreTest {
@@ -147,6 +151,19 @@ class DownloadCoreTest {
         assertEquals("Downloads/EqDownload/clip (2).mp4", item.filePath)
         assertEquals("clip (2)", item.title)
         assertFalse(staging(id).exists())
+    }
+
+    @Test
+    fun everyFinishedFileIsSavedAndSideFilesAreNot() {
+        val id = core.enqueue("https://example.test/v", "best").id
+        backend.onExecute = { _, _ ->
+            File(staging(id), "two.mp4").writeText("more data")
+            File(staging(id), "half.mp4.part").writeText("x")
+            File(staging(id), "clip.mp4.aria2").writeText("x")
+        }
+        runInThread(id).join(5000)
+        assertEquals("done", state(id).state)
+        assertEquals(listOf("clip.mp4", "two.mp4"), backend.saved.sorted())
     }
 
     @Test
