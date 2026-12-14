@@ -145,10 +145,15 @@ class DownloadCore(private val backend: DownloadBackend) {
                 }
             }
             checkCancelled(job)
-            val produced = job.staging.listFiles { f -> f.isFile && !TEMP.containsMatchIn(f.name) }
-                ?.maxByOrNull { it.length() }
-                ?: throw EngineException("unknown", "yt-dlp finished without producing a file")
-            val name = backend.save(produced)
+            // A highlight or playlist link produces one file per video: keep them all.
+            val produced = job.staging.listFiles { f -> f.isFile && !TEMP.containsMatchIn(f.name) }.orEmpty()
+                .sortedWith(compareBy<File>({ it.lastModified() }, { it.name }))
+            if (produced.isEmpty()) throw EngineException("unknown", "yt-dlp finished without producing a file")
+            val names = produced.map {
+                checkCancelled(job)
+                backend.save(it)
+            }
+            val name = names.first() // the item describes the first video; the others are saved next to it
             finish(id, job) {
                 it.copy(
                     state = "done", percent = 100.0, speedBps = null, etaSec = null,
@@ -202,7 +207,7 @@ class DownloadCore(private val backend: DownloadBackend) {
     }
 
     private companion object {
-        val TEMP = Regex("""\.(part|ytdl|temp|tmp)$""", RegexOption.IGNORE_CASE)
+        val TEMP = Regex("""\.(part|ytdl|temp|tmp|aria2)$""", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -250,6 +255,8 @@ private class AndroidBackend(private val context: Context) : DownloadBackend {
             // yt-dlp cannot get past TikTok's page check, and the user is signed in: load the page in a web view instead.
             DebugLog.add("fallback", "$id TikTok refused yt-dlp, trying the web view")
             val outDir = File(spec.options.first { it.first == "-P" }.second!!)
+            // Every finished file is saved, so drop whatever the failed run left behind.
+            outDir.listFiles()?.forEach { it.deleteRecursively() }
             TikTokFetcher.download(context, id, spec.url, outDir, onProgress)
         }
     }
